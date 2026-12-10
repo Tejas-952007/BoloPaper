@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://bolopaper.vercel.app/sitemap.xml
+Sitemap: https://bolo-paper.vercel.app/sitemap.xml
