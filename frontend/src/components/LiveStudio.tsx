@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { apiUrl } from '../lib/api'
 import {
   ChevronLeft,
   ChevronRight,
@@ -129,7 +130,7 @@ export function LiveStudio({
     }
     setLoadingPage(true)
     try {
-      const res = await fetch(`/api/jobs/${activeJobId}/page/${clamped}`)
+      const res = await fetch(apiUrl(`/api/jobs/${activeJobId}/page/${clamped}`))
       if (res.ok) {
         const fetched: PageResult = await res.json()
         setExtraPages((prev) => ({ ...prev, [clamped]: fetched }))
@@ -152,7 +153,7 @@ export function LiveStudio({
     let cancelled = false
     const loadTimings = async () => {
       try {
-        const res = await fetch(`/api/timings/${encodeURIComponent(audioFilename)}`)
+        const res = await fetch(apiUrl(`/api/timings/${encodeURIComponent(audioFilename)}`))
         if (!res.ok) {
           if (!cancelled) setTimings([])
           return
@@ -209,7 +210,7 @@ export function LiveStudio({
     setActiveChapterTitle(null)
     setIsSynthesizing(true)
     try {
-      const res = await fetch('/api/tts', {
+      const res = await fetch(apiUrl('/api/tts'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -223,7 +224,7 @@ export function LiveStudio({
         throw new Error(err.detail || 'TTS synthesis failed')
       }
       const data: { audio_url: string } = await res.json()
-      playUrl(data.audio_url)
+      playUrl(apiUrl(data.audio_url))
     } catch (err) {
       setTtsError(err instanceof Error ? err.message : 'Unable to generate audio')
     } finally {
@@ -234,7 +235,7 @@ export function LiveStudio({
   const handlePlayChapter = (chapter: AudiobookChapter) => {
     setTtsError(null)
     setActiveChapterTitle(chapter.title)
-    playUrl(chapter.audio_url)
+    playUrl(apiUrl(chapter.audio_url))
   }
 
   const handleSeekWord = (startSec: number) => {
@@ -412,7 +413,7 @@ export function LiveStudio({
               <iframe
                 key={`${activeJobId}-${activePageNum}`}
                 title={`PDF Page ${activePageNum}`}
-                src={`/api/jobs/${activeJobId}/pdf#page=${activePageNum}`}
+                src={apiUrl(`/api/jobs/${activeJobId}/pdf#page=${activePageNum}`)}
                 className="w-full h-[390px] rounded-[8px] border border-[#22261f]/12 bg-white"
               />
             </div>

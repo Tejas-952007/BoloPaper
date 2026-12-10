@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { apiUrl } from '../lib/api'
 import {
   AlertCircle,
   ArrowLeft,
@@ -99,7 +100,7 @@ export function AudiobookAlbum({
 
   const loadLibrary = async () => {
     try {
-      const res = await fetch('/api/jobs')
+      const res = await fetch(apiUrl('/api/jobs'))
       if (!res.ok) return
       const data: AudiobookJobStatus[] = await res.json()
       setBooks(data)
@@ -189,7 +190,7 @@ export function AudiobookAlbum({
     let cancelled = false
     const loadTimings = async () => {
       try {
-        const res = await fetch(`/api/timings/${encodeURIComponent(audioFilename)}`)
+        const res = await fetch(apiUrl(`/api/timings/${encodeURIComponent(audioFilename)}`))
         if (!res.ok) {
           if (!cancelled) setTimings([])
           return
@@ -283,7 +284,7 @@ export function AudiobookAlbum({
     if (!revoicingJobId) return
     const timer = window.setInterval(async () => {
       try {
-        const res = await fetch(`/api/jobs/${revoicingJobId}`)
+        const res = await fetch(apiUrl(`/api/jobs/${revoicingJobId}`))
         if (!res.ok) return
         const next: AudiobookJobStatus = await res.json()
         setRevoiceProgress(`${next.done_pages}/${next.total_pages}p`)
@@ -297,7 +298,7 @@ export function AudiobookAlbum({
           const firstCh = next.chapters[0]
           if (firstCh && audioRef.current) {
             audioRef.current.pause()
-            audioRef.current.src = firstCh.audio_url
+            audioRef.current.src = apiUrl(firstCh.audio_url)
             audioRef.current.load()
             audioRef.current.playbackRate = playbackRate
             audioRef.current.play().then(() => setIsPlaying(true)).catch(() => setIsPlaying(false))
@@ -344,7 +345,7 @@ export function AudiobookAlbum({
     audioRef.current?.pause()
     setIsPlaying(false)
     try {
-      const res = await fetch(`/api/jobs/${selectedBook.job_id}/revoice`, {
+      const res = await fetch(apiUrl(`/api/jobs/${selectedBook.job_id}/revoice`), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ voice: selectedVoice, rate: '+0%' }),
@@ -368,7 +369,7 @@ export function AudiobookAlbum({
     setProgress(0)
     requestAnimationFrame(() => {
       if (audioRef.current) {
-        audioRef.current.src = target.audio_url
+        audioRef.current.src = apiUrl(target.audio_url)
         audioRef.current.load()
         audioRef.current.playbackRate = playbackRate
         audioRef.current.play().then(() => setIsPlaying(true)).catch(() => {})
@@ -425,7 +426,7 @@ export function AudiobookAlbum({
 
   const handleDeleteBook = async (jobId: string) => {
     try {
-      const res = await fetch(`/api/jobs/${jobId}`, { method: 'DELETE' })
+      const res = await fetch(apiUrl(`/api/jobs/${jobId}`), { method: 'DELETE' })
       if (!res.ok) return
       setBooks((prev) => {
         const remaining = prev.filter((b) => b.job_id !== jobId)
@@ -450,7 +451,7 @@ export function AudiobookAlbum({
     setClearingStale(true)
     try {
       await Promise.all(
-        stale.map((b) => fetch(`/api/jobs/${b.job_id}`, { method: 'DELETE' })),
+        stale.map((b) => fetch(apiUrl(`/api/jobs/${b.job_id}`), { method: 'DELETE' })),
       )
       await loadLibrary()
     } finally {
@@ -1046,7 +1047,7 @@ export function AudiobookAlbum({
                           </button>
 
                           <a
-                            href={ch.audio_url}
+                            href={apiUrl(ch.audio_url)}
                             download
                             className="h-8 px-3 rounded-full border border-[#22261f]/15 bg-[#efe9e0] text-[#22261f] text-[12px] font-medium inline-flex items-center gap-1 hover:border-[#2e5b44]"
                           >

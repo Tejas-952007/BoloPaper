@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { CheckCircle2, Loader2, Volume2, XCircle } from 'lucide-react'
 import { MathText } from './MathText'
+import { apiUrl } from '../lib/api'
 
 const PRESET_FORMULAS = [
   {
@@ -45,7 +46,7 @@ export function LatexPlayground() {
     }
     setLoading(true)
     try {
-      const res = await fetch('/api/translate-latex', {
+      const res = await fetch(apiUrl('/api/translate-latex'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),
@@ -64,14 +65,14 @@ export function LatexPlayground() {
     if (!spoken.trim()) return
     setSpeaking(true)
     try {
-      const res = await fetch('/api/tts', {
+      const res = await fetch(apiUrl('/api/tts'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: spoken, voice: 'en-US-AriaNeural', rate: '+0%' }),
       })
       if (res.ok) {
         const data = await res.json()
-        const audio = new Audio(data.audio_url)
+        const audio = new Audio(apiUrl(data.audio_url))
         await audio.play()
       }
     } finally {

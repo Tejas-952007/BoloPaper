@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BookAudio, Download, Loader2, Play, RotateCcw } from 'lucide-react'
 import type { AudiobookChapter, AudiobookJobStatus } from '../types'
+import { apiUrl, formatNetworkError } from '../lib/api'
 
 interface AudiobookJobPanelProps {
   pdfFile: File | null
@@ -51,7 +52,7 @@ export function AudiobookJobPanel({
     }
     const timer = window.setInterval(async () => {
       try {
-        const res = await fetch(`/api/jobs/${job.job_id}`)
+        const res = await fetch(apiUrl(`/api/jobs/${job.job_id}`))
         if (!res.ok) {
           throw new Error('Failed to fetch audiobook job status')
         }
@@ -83,7 +84,7 @@ export function AudiobookJobPanel({
       formData.append('file', pdfFile)
       formData.append('voice', voice)
       formData.append('rate', rate)
-      const res = await fetch('/api/jobs/audiobook', {
+      const res = await fetch(apiUrl('/api/jobs/audiobook'), {
         method: 'POST',
         body: formData,
       })
@@ -106,7 +107,7 @@ export function AudiobookJobPanel({
         skipped_pages: [],
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to start audiobook job')
+      setError(formatNetworkError(err, 'Unable to start audiobook job'))
     } finally {
       setStarting(false)
     }
@@ -221,7 +222,7 @@ export function AudiobookJobPanel({
                       <span>Play</span>
                     </button>
                     <a
-                      href={ch.audio_url}
+                      href={apiUrl(ch.audio_url)}
                       download
                       className="h-8 px-3 rounded-full border border-[#22261f]/15 bg-[#efe9e0] text-[#22261f] text-[12px] font-medium inline-flex items-center gap-1 hover:border-[#2e5b44]"
                     >

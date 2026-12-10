@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { apiUrl } from '../lib/api'
 import {
   ChevronLeft,
   ChevronRight,
@@ -121,7 +122,7 @@ export function PdfHighlightViewer({
     let cancelled = false
     const fetchLayout = async () => {
       try {
-        const res = await fetch(`/api/jobs/${jobId}/page/${pageNum}/layout`)
+        const res = await fetch(apiUrl(`/api/jobs/${jobId}/page/${pageNum}/layout`))
         if (!res.ok) {
           if (!cancelled) setLayout(null)
           return
@@ -302,7 +303,7 @@ export function PdfHighlightViewer({
         <iframe
           key={`${jobId}-${pageNum}`}
           title={`PDF Preview - ${title}`}
-          src={`/api/jobs/${jobId}/pdf#page=${pageNum}`}
+          src={apiUrl(`/api/jobs/${jobId}/pdf#page=${pageNum}`)}
           className={`w-full bg-white ${
             fillHeight ? 'flex-1 min-h-0' : 'h-[460px] md:h-[640px]'
           }`}
@@ -346,7 +347,7 @@ export function PdfHighlightViewer({
             style={{ width: `${zoomPct}%`, minWidth: zoomPct < 100 ? `${zoomPct}%` : undefined }}
           >
             <img
-              src={`/api/jobs/${jobId}/page/${pageNum}/image`}
+              src={apiUrl(`/api/jobs/${jobId}/page/${pageNum}/image`)}
               alt={`PDF Page ${pageNum}`}
               className="w-full h-auto block select-none"
             />

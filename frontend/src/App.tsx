@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import { ArrowRight, FileUp, Library, Upload } from 'lucide-react'
 import { Navbar } from './components/Navbar'
+import { apiUrl, formatNetworkError } from './lib/api'
 import { HeroWindow } from './components/HeroWindow'
 import { LiveStudio } from './components/LiveStudio'
 import { AudiobookAlbum } from './components/AudiobookAlbum'
@@ -40,7 +41,7 @@ export function App() {
   useEffect(() => {
     const loadVoices = async () => {
       try {
-        const res = await fetch('/api/voices')
+        const res = await fetch(apiUrl('/api/voices'))
         if (res.ok) {
           setVoices(await res.json())
         }
@@ -75,7 +76,7 @@ export function App() {
     try {
       const formData = new FormData()
       formData.append('file', file)
-      const res = await fetch('/api/analyze-pdf', {
+      const res = await fetch(apiUrl('/api/analyze-pdf'), {
         method: 'POST',
         body: formData,
       })
@@ -88,7 +89,7 @@ export function App() {
         document.getElementById('studio')?.scrollIntoView({ behavior: 'smooth' })
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'PDF upload failed')
+      setError(formatNetworkError(err, 'PDF upload failed'))
     } finally {
       setUploading(false)
       if (fileInputRef.current) {
