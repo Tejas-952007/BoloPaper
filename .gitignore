@@ -17,3 +17,4 @@ skills-lock.json
 2501.07088v2.pdf
 .env
 .DS_Store
+*.tsbuildinfo
