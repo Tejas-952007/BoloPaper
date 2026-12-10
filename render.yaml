@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: bolopaper-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: PORT
+        value: "8000"
+    # Note: On a paid Render plan, uncomment below to persist SQLite & MP3 cache across restarts:
+    # disk:
+    #   name: bolopaper-storage
+    #   mountPath: /app/data
+    #   sizeGB: 2
