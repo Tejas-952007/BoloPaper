@@ -1,0 +1,77 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@layer base {
+  :root {
+    --p-bg: #efe9e0;
+    --p-surface: #e2d9cb;
+    --p-ink: #22261f;
+    --p-muted: #5a5c53;
+    --p-accent: #2e5b44;
+    --p-accent-ink: #ffffff;
+    --p-action: #2e5b44;
+    --p-action-ink: #ffffff;
+    --p-inv-bg: #22261f;
+    --p-inv-surface: #2e322a;
+    --p-inv-ink: #efe9e0;
+    --p-inv-muted: #a19e96;
+    --font-display: "Epilogue", system-ui, sans-serif;
+    --font-text: "Epilogue", system-ui, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    --display-weight: 500;
+    --display-tracking: -0.035em;
+    --display-tracking-xl: -0.045em;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-text);
+    background-color: var(--p-bg);
+    color: var(--p-ink);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    letter-spacing: var(--display-tracking);
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Taste-skill hero lit frame & painterly botanical mesh */
+.hero-lit-frame {
+  background:
+    radial-gradient(110% 75% at 78% 112%, rgba(46, 91, 68, 0.34) 0%, transparent 56%),
+    radial-gradient(85% 65% at 16% 104%, rgba(124, 140, 108, 0.38) 0%, transparent 58%),
+    radial-gradient(65% 50% at 50% 10%, rgba(255, 255, 255, 0.55) 0%, transparent 65%),
+    linear-gradient(180deg, #e7dfd2 0%, #d8cfbf 100%);
+}
+
+.hero-frame-fade {
+  -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 84%, transparent 100%);
+  mask-image: linear-gradient(180deg, #000 0%, #000 84%, transparent 100%);
+}
+
+/* Crisp underline draw on nav links */
+.nav-link-draw {
+  position: relative;
+}
+.nav-link-draw::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  width: 100%;
+  height: 1.5px;
+  background-color: var(--p-ink);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.nav-link-draw:hover::after,
+.nav-link-draw:focus-visible::after {
+  transform: scaleX(1);
+}
