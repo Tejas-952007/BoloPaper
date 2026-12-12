@@ -42,16 +42,16 @@ export function HeroWindow() {
   const current = DEMO_CASES[activeIdx]
 
   return (
-    <div className="hero-lit-frame hero-frame-fade rounded-t-[20px] pt-7 px-4 md:px-8 overflow-hidden border border-b-0 border-[#22261f]/12">
-      <div className="max-w-[920px] mx-auto rounded-t-[14px] bg-[#1c1f1a] text-[#efe9e0] border border-b-0 border-white/10 shadow-[0_24px_60px_-20px_rgba(34,38,31,0.45)] overflow-hidden">
+    <div className="hero-lit-frame hero-frame-fade rounded-t-[20px] pt-7 px-4 md:px-8 overflow-hidden border border-b-0 border-[#141413]/12">
+      <div className="max-w-[920px] mx-auto rounded-t-[14px] bg-[#1c1f1a] text-[#f5f3ee] border border-b-0 border-white/10 shadow-[0_24px_60px_-20px_rgba(34,38,31,0.45)] overflow-hidden">
         {/* Window Chrome */}
         <div className="h-10 px-4 border-b border-white/8 flex items-center justify-between text-[12px] text-[#a19e96]">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
             <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
             <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
-            <span className="ml-2 font-mono-num text-[#efe9e0]/85">
-              bolopaper — formula-studio
+            <span className="ml-2 font-mono-num text-[#f5f3ee]/85">
+              sigmafm — private-audio-lab
             </span>
           </div>
           <span className="hidden sm:inline font-mono-num text-[#86efac]">
@@ -73,7 +73,7 @@ export function HeroWindow() {
                 onClick={() => setActiveIdx(idx)}
                 className={`text-left px-3 py-2.5 rounded-[8px] transition-colors cursor-pointer ${
                   idx === activeIdx
-                    ? 'bg-white/10 text-[#efe9e0]'
+                    ? 'bg-white/10 text-[#f5f3ee]'
                     : 'text-[#a19e96] hover:bg-white/5'
                 }`}
               >
@@ -103,17 +103,17 @@ export function HeroWindow() {
                   <XCircle className="w-3.5 h-3.5" />
                   <span>STANDARD PDF READER</span>
                 </div>
-                <p className="text-[13px] font-mono-num text-[#efe9e0]/75 line-through decoration-[#fca5a5]/50">
+                <p className="text-[13px] font-mono-num text-[#f5f3ee]/75 line-through decoration-[#fca5a5]/50">
                   &ldquo;{current.broken}&rdquo;
                 </p>
               </div>
 
-              <div className="p-3 rounded-[8px] bg-[#2e5b44]/35 border border-[#86efac]/25">
+              <div className="p-3 rounded-[8px] bg-[#d94826]/35 border border-[#86efac]/25">
                 <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[#86efac] mb-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>BOLOPAPER OUTPUT</span>
                 </div>
-                <p className="text-[13px] leading-relaxed text-[#efe9e0]">
+                <p className="text-[13px] leading-relaxed text-[#f5f3ee]">
                   &ldquo;{current.spoken}&rdquo;
                 </p>
               </div>

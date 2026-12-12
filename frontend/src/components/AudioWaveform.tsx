@@ -82,7 +82,7 @@ export function AudioWaveform({ audioElement, isPlaying, progress }: AudioWavefo
         const y = (height - barHeight) / 2
 
         ctx2d.fillStyle =
-          i <= progressIdx || isPlaying ? '#2e5b44' : 'rgba(34, 38, 31, 0.18)'
+          i <= progressIdx || isPlaying ? '#d94826' : 'rgba(34, 38, 31, 0.18)'
         ctx2d.beginPath()
         ctx2d.roundRect(x, y, barWidth, barHeight, 99)
         ctx2d.fill()

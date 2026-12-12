@@ -3,18 +3,18 @@
 
 @layer base {
   :root {
-    --p-bg: #efe9e0;
-    --p-surface: #e2d9cb;
-    --p-ink: #22261f;
-    --p-muted: #5a5c53;
-    --p-accent: #2e5b44;
-    --p-accent-ink: #ffffff;
-    --p-action: #2e5b44;
-    --p-action-ink: #ffffff;
-    --p-inv-bg: #22261f;
-    --p-inv-surface: #2e322a;
-    --p-inv-ink: #efe9e0;
-    --p-inv-muted: #a19e96;
+    --p-bg: #f5f3ee;
+    --p-surface: #eae6dc;
+    --p-ink: #141413;
+    --p-muted: #5a5952;
+    --p-accent: #d94826;
+    --p-accent-ink: #fdfcf9;
+    --p-action: #d94826;
+    --p-action-ink: #fdfcf9;
+    --p-inv-bg: #141413;
+    --p-inv-surface: #222220;
+    --p-inv-ink: #f5f3ee;
+    --p-inv-muted: #a6a39a;
     --font-display: "Epilogue", system-ui, sans-serif;
     --font-text: "Epilogue", system-ui, sans-serif;
     --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -41,13 +41,13 @@
   }
 }
 
-/* Taste-skill hero lit frame & painterly botanical mesh */
+/* SigmaFM Audio Lab hero lit frame */
 .hero-lit-frame {
   background:
-    radial-gradient(110% 75% at 78% 112%, rgba(46, 91, 68, 0.34) 0%, transparent 56%),
-    radial-gradient(85% 65% at 16% 104%, rgba(124, 140, 108, 0.38) 0%, transparent 58%),
-    radial-gradient(65% 50% at 50% 10%, rgba(255, 255, 255, 0.55) 0%, transparent 65%),
-    linear-gradient(180deg, #e7dfd2 0%, #d8cfbf 100%);
+    radial-gradient(105% 70% at 82% 110%, rgba(217, 72, 38, 0.22) 0%, transparent 54%),
+    radial-gradient(85% 65% at 14% 102%, rgba(20, 20, 19, 0.12) 0%, transparent 58%),
+    radial-gradient(65% 50% at 50% 8%, rgba(255, 255, 255, 0.65) 0%, transparent 65%),
+    linear-gradient(180deg, #ede9e0 0%, #e1dcd0 100%);
 }
 
 .hero-frame-fade {

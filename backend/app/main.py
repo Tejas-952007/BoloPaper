@@ -1,27 +1,67 @@
-"""FastAPI backend for MathReader (arXiv:2501.07088v2 implementation)."""
+"""FastAPI backend for SigmaFM — Math-Aware PDF to Audiobook & AI Study Studio."""
 
 from __future__ import annotations
 
 import asyncio
 import hashlib
 import json
+import os
 import re
+import time
 import uuid
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any, AsyncIterator
 
 import edge_tts
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 
-from .jobs import create_job, delete_job, get_job, list_jobs, recover_stale_jobs, update_job
+from .auth import (
+    confirm_password_reset,
+    extract_bearer_token,
+    get_authenticated_user,
+    get_public_creator_profile,
+    init_auth_db,
+    login_user,
+    register_user,
+    request_password_reset,
+    require_authenticated_user,
+    revoke_session,
+)
+from .ai_studio import (
+    answer_question,
+    build_podcast_script,
+    build_study_pack,
+    classify_document,
+    understand_snippet,
+)
+from .jobs import (
+    create_job,
+    delete_job,
+    get_job,
+    init_db,
+    list_jobs,
+    list_public_creators,
+    list_public_jobs,
+    list_public_jobs_by_owner,
+    recover_stale_jobs,
+    report_public_job,
+    set_job_visibility,
+    update_job,
+)
 from .latex_to_speech import simulate_naive_reader, translate_text_with_math
 from .pdf_engine import _PYMUPDF_LOCK, analyze_pdf_bytes, extract_all_pages_with_stats
+from .security import (
+    require_workspace_id,
+    sign_url,
+    verify_asset_token,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 AUDIO_CACHE_DIR = BASE_DIR / "audio_cache"
@@ -41,24 +81,74 @@ ALLOWED_VOICES = {
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    init_db()
+    init_auth_db()
     recover_stale_jobs()
     yield
 
 
 app = FastAPI(
-    title="BoloPaper API",
-    description="BoloPaper — Mathematical PDF & LaTeX to Spoken English Audio Studio",
-    version="1.0.0",
+    title="SigmaFM API",
+    description="SigmaFM — Math-Aware PDF to Audiobook, Podcast & Local RAG Study Studio",
+    version="2.0.0",
     lifespan=lifespan,
 )
 
+_RAW_ORIGINS = os.environ.get("SIGMAFM_ALLOWED_ORIGINS", "").strip()
+_ALLOWED_ORIGINS = [
+    o.strip() for o in _RAW_ORIGINS.split(",") if o.strip()
+] or [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "https://bolo-paper.vercel.app",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_ALLOWED_ORIGINS,
+    allow_origin_regex=r"^https://[a-zA-Z0-9-]+\.vercel\.app$",
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Sigma-Workspace"],
 )
+
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{4,80}$")
+_AUTH_HITS: dict[str, deque[float]] = defaultdict(deque)
+_AUTH_RATE_LIMIT = 15
+_AUTH_WINDOW_SEC = 60.0
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next: Any) -> Response:
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+    return response
+
+
+def _check_auth_rate_limit(request: Request) -> None:
+    ip = request.client.host if request.client else "unknown"
+    now = time.monotonic()
+    bucket = _AUTH_HITS[ip]
+    while bucket and now - bucket[0] > _AUTH_WINDOW_SEC:
+        bucket.popleft()
+    if len(bucket) >= _AUTH_RATE_LIMIT:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many authentication attempts. Please wait a minute and try again.",
+        )
+    bucket.append(now)
+
+
+def _validate_pdf_upload(filename: str | None, pdf_bytes: bytes) -> None:
+    if not filename or not filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="Please upload a valid .pdf file")
+    if len(pdf_bytes) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="PDF must be under 50 MB")
+    if not pdf_bytes.startswith(b"%PDF-"):
+        raise HTTPException(status_code=400, detail="Uploaded file is not a valid PDF document")
 
 
 class TranslateRequest(BaseModel):
@@ -80,7 +170,102 @@ class AudiobookRequest(BaseModel):
     pages: list[str] = Field(..., min_length=1, max_length=30)
     voice: str = Field(default="en-US-AriaNeural")
     rate: str = Field(default="+0%")
-    title: str = Field(default="bolopaper-audiobook")
+    title: str = Field(default="sigmafm-audiobook")
+
+
+class AskRequest(BaseModel):
+    question: str = Field(..., min_length=2, max_length=600)
+    history: list[dict[str, str]] = Field(default_factory=list, max_length=12)
+    start_page: int | None = Field(default=None, ge=1)
+    end_page: int | None = Field(default=None, ge=1)
+    chapter_title: str | None = Field(default=None, max_length=160)
+
+
+class PodcastRequest(BaseModel):
+    start_page: int = Field(default=1, ge=1)
+    end_page: int | None = Field(default=None, ge=1)
+    rate: str = Field(default="+0%")
+
+
+class RegisterRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=80)
+    username: str | None = Field(default=None, max_length=30)
+    email: str = Field(..., min_length=3, max_length=160)
+    password: str = Field(..., min_length=6, max_length=128)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=160)
+    password: str = Field(..., min_length=1, max_length=128)
+
+
+class VisibilityRequest(BaseModel):
+    visibility: str = Field(..., pattern="^(private|public|unlisted)$")
+    confirmed_rights: bool = Field(default=False)
+    category: str | None = Field(default=None, max_length=40)
+
+
+class ReportRequest(BaseModel):
+    reason: str = Field(..., min_length=2, max_length=200)
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=160)
+
+
+class ResetPasswordRequest(BaseModel):
+    email: str = Field(..., min_length=3, max_length=160)
+    reset_code: str = Field(..., min_length=4, max_length=16)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+class UnderstandRequest(BaseModel):
+    text: str = Field(..., min_length=2, max_length=2000)
+
+
+def _resolve_owner_id(request: Request) -> str:
+    """Prefer authenticated user account ID; fall back to device workspace header."""
+    user = get_authenticated_user(request)
+    if user is not None:
+        return f"user_{user['id']}"
+    return require_workspace_id(request)
+
+
+@app.post("/api/auth/register")
+def auth_register(req: RegisterRequest, request: Request) -> dict[str, Any]:
+    _check_auth_rate_limit(request)
+    user, token = register_user(req.name, req.email, req.password, username=req.username)
+    return {"user": user, "token": token}
+
+
+@app.post("/api/auth/login")
+def auth_login(req: LoginRequest, request: Request) -> dict[str, Any]:
+    _check_auth_rate_limit(request)
+    user, token = login_user(req.email, req.password)
+    return {"user": user, "token": token}
+
+
+@app.get("/api/auth/me")
+def auth_me(request: Request) -> dict[str, Any]:
+    return {"user": require_authenticated_user(request)}
+
+
+@app.post("/api/auth/logout")
+def auth_logout(request: Request) -> dict[str, str]:
+    revoke_session(extract_bearer_token(request))
+    return {"status": "signed_out"}
+
+
+@app.post("/api/auth/forgot-password")
+def auth_forgot_password(req: ForgotPasswordRequest, request: Request) -> dict[str, Any]:
+    _check_auth_rate_limit(request)
+    return request_password_reset(req.email)
+
+
+@app.post("/api/auth/reset-password")
+def auth_reset_password(req: ResetPasswordRequest, request: Request) -> dict[str, str]:
+    _check_auth_rate_limit(request)
+    return confirm_password_reset(req.email, req.reset_code, req.new_password)
 
 
 @app.get("/api/health")
@@ -95,12 +280,9 @@ def list_voices() -> list[dict[str, str]]:
 
 @app.post("/api/analyze-pdf")
 async def analyze_pdf(file: UploadFile = File(...)) -> dict:
-    if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Please upload a valid .pdf file")
     pdf_bytes = await file.read()
-    if len(pdf_bytes) > 50 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="PDF must be under 50 MB")
-    return analyze_pdf_bytes(pdf_bytes, file.filename)
+    _validate_pdf_upload(file.filename, pdf_bytes)
+    return analyze_pdf_bytes(pdf_bytes, file.filename or "document.pdf")
 
 
 @app.post("/api/translate-latex")
@@ -293,7 +475,8 @@ async def _synthesize_cached_with_timings(
 
 
 @app.post("/api/tts")
-async def synthesize_tts(req: TtsRequest) -> dict[str, str]:
+async def synthesize_tts(req: TtsRequest, request: Request) -> dict[str, str]:
+    owner_id = request.headers.get("x-sigma-workspace", "").strip()
     voice = req.voice if req.voice in ALLOWED_VOICES else "en-US-AriaNeural"
     try:
         out_file, _ = await _synthesize_cached_with_timings(req.text, voice, req.rate)
@@ -303,12 +486,16 @@ async def synthesize_tts(req: TtsRequest) -> dict[str, str]:
             detail=f"Neural TTS synthesis failed (check network): {exc}",
         ) from exc
 
-    return {"audio_url": f"/api/audio/{out_file.name}", "voice": voice}
+    return {
+        "audio_url": sign_url(f"/api/audio/{out_file.name}", out_file.name, owner_id or "public"),
+        "voice": voice,
+    }
 
 
 @app.post("/api/audiobook")
-async def synthesize_full_audiobook(req: AudiobookRequest) -> dict:
+async def synthesize_full_audiobook(req: AudiobookRequest, request: Request) -> dict:
     """Synthesize all pages concurrently and stitch into one downloadable MP3 audiobook."""
+    owner_id = _resolve_owner_id(request)
     voice = req.voice if req.voice in ALLOWED_VOICES else "en-US-AriaNeural"
     joined_sig = "|".join(req.pages)
     cache_key = hashlib.sha256(f"BOOK|{joined_sig}|{voice}|{req.rate}".encode()).hexdigest()[:20]
@@ -340,7 +527,7 @@ async def synthesize_full_audiobook(req: AudiobookRequest) -> dict:
 
     size_kb = round(out_file.stat().st_size / 1024, 1)
     return {
-        "audio_url": f"/api/audio/{out_file.name}",
+        "audio_url": sign_url(f"/api/audio/{out_file.name}", out_file.name, owner_id),
         "filename": out_file.name,
         "pages_included": len(req.pages),
         "size_kb": size_kb,
@@ -348,20 +535,44 @@ async def synthesize_full_audiobook(req: AudiobookRequest) -> dict:
 
 
 @app.get("/api/audio/{filename}")
-def get_audio(filename: str) -> FileResponse:
+def get_audio(filename: str, token: str | None = Query(default=None)) -> FileResponse:
     safe_name = Path(filename).name
+    if not token or "." not in token:
+        raise HTTPException(status_code=403, detail="Signed audio token required")
     target = AUDIO_CACHE_DIR / safe_name
     if not target.exists():
         raise HTTPException(status_code=404, detail="Audio clip not found")
+    # Verify token against either the owning workspace or public clip scope
+    owner_hint = target.with_suffix(".owner").read_text(encoding="utf-8").strip() if target.with_suffix(".owner").exists() else ""
+    valid = (
+        (owner_hint and verify_asset_token(token, safe_name, owner_hint))
+        or verify_asset_token(token, safe_name, "public")
+        or (not owner_hint and verify_asset_token(token, safe_name, ""))
+    )
+    if not valid:
+        raise HTTPException(status_code=403, detail="Invalid or expired audio token")
     return FileResponse(target, media_type="audio/mpeg", filename=safe_name)
 
 
 @app.get("/api/timings/{audio_filename}")
-def get_timings(audio_filename: str) -> list[dict[str, Any]]:
+def get_timings(
+    audio_filename: str,
+    request: Request,
+    token: str | None = Query(default=None),
+) -> list[dict[str, Any]]:
     safe_stem = Path(audio_filename).stem
+    audio_name = f"{safe_stem}.mp3"
     target = AUDIO_CACHE_DIR / f"{safe_stem}.timings.json"
     if not target.exists():
         raise HTTPException(status_code=404, detail="Timings not found")
+    owner_file = AUDIO_CACHE_DIR / f"{safe_stem}.owner"
+    owner_id = owner_file.read_text(encoding="utf-8").strip() if owner_file.exists() else ""
+    auth_user = get_authenticated_user(request)
+    caller_id = f"user_{auth_user['id']}" if auth_user is not None else request.headers.get("x-sigma-workspace", "").strip()
+    if owner_id:
+        allowed = (caller_id and caller_id == owner_id) or verify_asset_token(token, audio_name, owner_id)
+        if not allowed:
+            raise HTTPException(status_code=403, detail="Forbidden timings access")
     return json.loads(target.read_text(encoding="utf-8"))
 
 
@@ -495,6 +706,11 @@ async def _run_audiobook_job(
             (AUDIO_CACHE_DIR / f"{ch_path.stem}.timings.json").write_text(
                 json.dumps(ch_timings), encoding="utf-8"
             )
+            job_row = get_job(job_id)
+            if job_row and job_row.get("owner_id"):
+                ch_path.with_suffix(".owner").write_text(
+                    str(job_row["owner_id"]), encoding="utf-8"
+                )
 
             chapter_outputs.append(
                 {
@@ -523,16 +739,15 @@ async def _run_audiobook_job(
 
 @app.post("/api/jobs/audiobook")
 async def start_audiobook_job(
+    request: Request,
     background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     voice: str = Form("en-US-AriaNeural"),
     rate: str = Form("+0%"),
 ) -> dict[str, str]:
-    if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(status_code=400, detail="Please upload a valid .pdf file")
+    owner_id = _resolve_owner_id(request)
     pdf_bytes = await file.read()
-    if len(pdf_bytes) > 50 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="PDF must be under 50 MB")
+    _validate_pdf_upload(file.filename, pdf_bytes)
 
     chosen_voice = voice if voice in ALLOWED_VOICES else "en-US-AriaNeural"
     spoken_pages, chapters, page_meta, full_pages = await run_in_threadpool(
@@ -543,6 +758,7 @@ async def start_audiobook_job(
 
     book_title = file.filename.rsplit(".", 1)[0]
     job_id = str(uuid.uuid4())
+    classification = classify_document(book_title, full_pages)
     (PDF_STORE_DIR / f"{job_id}.pdf").write_bytes(pdf_bytes)
     (PAGES_CACHE_DIR / f"{job_id}.json").write_text(
         json.dumps(full_pages), encoding="utf-8"
@@ -553,6 +769,9 @@ async def start_audiobook_job(
         voice=chosen_voice,
         rate=rate,
         title=book_title,
+        owner_id=owner_id,
+        visibility="private",
+        category=classification["category"],
     )
     background_tasks.add_task(
         _run_audiobook_job,
@@ -567,18 +786,102 @@ async def start_audiobook_job(
     return {"job_id": job_id}
 
 
-def _format_job_response(job: dict[str, Any]) -> dict[str, Any]:
+def _require_owned_job(job_id: str, owner_id: str) -> dict[str, Any]:
+    if not _SAFE_ID_RE.match(job_id):
+        raise HTTPException(status_code=400, detail="Invalid job identifier")
+    job = get_job(job_id, owner_id=owner_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    return job
+
+
+def _verify_job_asset_access(
+    job_id: str,
+    request: Request,
+    token: str | None,
+    resource_prefix: str,
+) -> dict[str, Any]:
+    auth_user = get_authenticated_user(request)
+    if auth_user is not None:
+        return _require_owned_job(job_id, f"user_{auth_user['id']}")
+    hdr_ws = request.headers.get("x-sigma-workspace", "").strip()
+    if hdr_ws:
+        return _require_owned_job(job_id, hdr_ws)
+    job = get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    owner_id = str(job.get("owner_id", ""))
+    if not verify_asset_token(token, f"{resource_prefix}:{job_id}", owner_id):
+        raise HTTPException(status_code=403, detail="Unauthorized asset access")
+    return job
+
+
+def _optional_caller_id(request: Request) -> str:
+    auth_user = get_authenticated_user(request)
+    if auth_user is not None:
+        return f"user_{auth_user['id']}"
+    ws = request.headers.get("x-sigma-workspace", "").strip()
+    return ws
+
+
+def _require_readable_job(job_id: str, request: Request) -> tuple[dict[str, Any], bool]:
+    """Allow owner access to any job, or read-only access to public/unlisted jobs."""
+    if not _SAFE_ID_RE.match(job_id):
+        raise HTTPException(status_code=400, detail="Invalid job identifier")
+    job = get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found")
+    caller_id = _optional_caller_id(request)
+    is_owner = bool(caller_id and caller_id == str(job.get("owner_id", "")))
+    visibility = str(job.get("visibility", "private"))
+    if is_owner or visibility in {"public", "unlisted"}:
+        return job, is_owner
+    raise HTTPException(status_code=404, detail="Job not found")
+
+
+def _format_job_response(job: dict[str, Any], is_owner: bool = True) -> dict[str, Any]:
+    owner_id = str(job.get("owner_id", ""))
+    visibility = str(job.get("visibility", "private"))
+    creator_id: str | None = None
+    creator_name: str | None = None
+    creator_username: str | None = None
+    if visibility == "public" and owner_id.startswith("user_"):
+        cid = owner_id.removeprefix("user_")
+        prof = get_public_creator_profile(cid)
+        if prof is not None:
+            creator_id = prof["id"]
+            creator_name = prof["name"]
+            creator_username = prof["username"]
     result = job.get("result") or {}
-    chapters: list[dict[str, Any]] = result.get("chapters", [])
+    raw_chapters: list[dict[str, Any]] = result.get("chapters", [])
+    chapters: list[dict[str, Any]] = []
     audio_available = False
-    if job["status"] == "done" and chapters:
-        first_url = str(chapters[0].get("audio_url", ""))
+    for ch in raw_chapters:
+        ch_copy = dict(ch)
+        raw_url = str(ch.get("audio_url", ""))
+        ch_file = Path(raw_url.split("?", 1)[0]).name
+        if ch_file:
+            ch_copy["audio_url"] = sign_url(f"/api/audio/{ch_file}", ch_file, owner_id)
+        chapters.append(ch_copy)
+    if job["status"] == "done" and raw_chapters:
+        first_url = str(raw_chapters[0].get("audio_url", "")).split("?", 1)[0]
         first_file = Path(first_url).name
         audio_available = bool(first_file and (AUDIO_CACHE_DIR / first_file).exists())
     pdf_available = (PDF_STORE_DIR / f"{Path(job['id']).name}.pdf").exists()
+    pdf_url = (
+        sign_url(f"/api/jobs/{job['id']}/pdf", f"pdf:{job['id']}", owner_id)
+        if pdf_available
+        else None
+    )
     return {
         "job_id": job["id"],
         "title": job.get("title", "Untitled Book"),
+        "visibility": visibility,
+        "category": job.get("category", "General"),
+        "is_owner": is_owner,
+        "creator_id": creator_id,
+        "creator_name": creator_name,
+        "creator_username": creator_username,
         "status": job["status"],
         "progress": job["progress"],
         "done_pages": job["done_pages"],
@@ -592,24 +895,133 @@ def _format_job_response(job: dict[str, Any]) -> dict[str, Any]:
         "live_analytics": result.get("live_analytics"),
         "audio_available": audio_available,
         "pdf_available": pdf_available,
+        "pdf_url": pdf_url,
     }
 
 
+@app.get("/api/public/jobs")
+def list_public_library(
+    request: Request,
+    category: str | None = Query(default=None),
+) -> list[dict[str, Any]]:
+    caller_id = _optional_caller_id(request)
+    rows = list_public_jobs(limit=30, category=category)
+    return [
+        _format_job_response(j, is_owner=bool(caller_id and caller_id == str(j.get("owner_id", ""))))
+        for j in rows
+    ]
+
+
+@app.get("/api/creators")
+def list_creators() -> list[dict[str, Any]]:
+    """Public creator directory (Spotify artist-style) — never exposes email or private books."""
+    out: list[dict[str, Any]] = []
+    for item in list_public_creators(limit=30):
+        prof = get_public_creator_profile(item["user_id"])
+        if prof is None:
+            continue
+        out.append(
+            {
+                "id": prof["id"],
+                "name": prof["name"],
+                "username": prof["username"],
+                "joined_at": prof["created_at"],
+                "book_count": item["book_count"],
+                "total_pages": item["total_pages"],
+            }
+        )
+    return out
+
+
+@app.get("/api/creators/{creator_id}")
+def get_creator_page(creator_id: str, request: Request) -> dict[str, Any]:
+    """Creator profile page with ONLY their publicly shared audiobooks."""
+    if not _SAFE_ID_RE.match(creator_id):
+        raise HTTPException(status_code=400, detail="Invalid creator identifier")
+    prof = get_public_creator_profile(creator_id)
+    if prof is None:
+        raise HTTPException(status_code=404, detail="Creator not found")
+    caller_id = _optional_caller_id(request)
+    owner_key = f"user_{creator_id}"
+    books = [
+        _format_job_response(j, is_owner=(caller_id == owner_key))
+        for j in list_public_jobs_by_owner(owner_key, limit=30)
+    ]
+    return {
+        "creator": {
+            "id": prof["id"],
+            "name": prof["name"],
+            "username": prof["username"],
+            "joined_at": prof["created_at"],
+            "book_count": len(books),
+            "total_pages": sum(int(b.get("total_pages", 0) or 0) for b in books),
+        },
+        "books": books,
+    }
+
+
+@app.patch("/api/jobs/{job_id}/visibility")
+def update_job_visibility(
+    job_id: str,
+    req: VisibilityRequest,
+    request: Request,
+) -> dict[str, str]:
+    owner_id = _resolve_owner_id(request)
+    if not _SAFE_ID_RE.match(job_id):
+        raise HTTPException(status_code=400, detail="Invalid job identifier")
+    if req.visibility == "public" and not req.confirmed_rights:
+        raise HTTPException(
+            status_code=400,
+            detail="Please confirm you own the rights or have permission before publishing publicly.",
+        )
+    if not set_job_visibility(
+        job_id,
+        owner_id,
+        req.visibility,
+        confirmed_rights=req.confirmed_rights,
+        category=req.category,
+    ):
+        raise HTTPException(status_code=404, detail="Job not found")
+    return {"job_id": job_id, "visibility": req.visibility, "category": req.category or ""}
+
+
+@app.post("/api/public/jobs/{job_id}/report")
+def report_job_endpoint(
+    job_id: str,
+    req: ReportRequest,
+    request: Request,
+) -> dict[str, Any]:
+    reporter_id = _optional_caller_id(request) or (request.client.host if request.client else "anon")
+    if not _SAFE_ID_RE.match(job_id):
+        raise HTTPException(status_code=400, detail="Invalid job identifier")
+    res = report_public_job(job_id, reporter_id, req.reason)
+    if not res["found"]:
+        raise HTTPException(status_code=404, detail="Public document not found")
+    return res
+
+
+@app.post("/api/understand")
+def understand_content(req: UnderstandRequest) -> dict[str, Any]:
+    spoken, _ = translate_text_with_math(req.text)
+    return understand_snippet(req.text, spoken_math=spoken)
+
+
 @app.get("/api/jobs")
-def list_audiobook_jobs() -> list[dict[str, Any]]:
-    return [_format_job_response(j) for j in list_jobs(limit=25)]
+def list_audiobook_jobs(request: Request) -> list[dict[str, Any]]:
+    owner_id = _resolve_owner_id(request)
+    return [_format_job_response(j, is_owner=True) for j in list_jobs(limit=25, owner_id=owner_id)]
 
 
 @app.get("/api/jobs/{job_id}")
-def read_audiobook_job(job_id: str) -> dict[str, Any]:
-    job = get_job(job_id)
-    if job is None:
-        raise HTTPException(status_code=404, detail="Job not found")
-    return _format_job_response(job)
+def read_audiobook_job(job_id: str, request: Request) -> dict[str, Any]:
+    job, is_owner = _require_readable_job(job_id, request)
+    return _format_job_response(job, is_owner=is_owner)
 
 
 @app.get("/api/jobs/{job_id}/page/{page_num}")
-def read_job_page(job_id: str, page_num: int) -> dict[str, Any]:
+def read_job_page(job_id: str, page_num: int, request: Request) -> dict[str, Any]:
+    owner_id = _resolve_owner_id(request)
+    _require_owned_job(job_id, owner_id)
     pages_file = PAGES_CACHE_DIR / f"{Path(job_id).name}.json"
     if not pages_file.exists():
         raise HTTPException(status_code=404, detail="Page store not found for this job")
@@ -620,7 +1032,12 @@ def read_job_page(job_id: str, page_num: int) -> dict[str, Any]:
 
 
 @app.get("/api/jobs/{job_id}/pdf")
-def read_job_pdf(job_id: str) -> FileResponse:
+def read_job_pdf(
+    job_id: str,
+    request: Request,
+    token: str | None = Query(default=None),
+) -> FileResponse:
+    _verify_job_asset_access(job_id, request, token, "pdf")
     pdf_file = PDF_STORE_DIR / f"{Path(job_id).name}.pdf"
     if not pdf_file.exists():
         raise HTTPException(status_code=404, detail="PDF file not stored for this job")
@@ -632,9 +1049,15 @@ def read_job_pdf(job_id: str) -> FileResponse:
 
 
 @app.get("/api/jobs/{job_id}/page/{page_num}/layout")
-def read_job_page_layout(job_id: str, page_num: int) -> dict[str, Any]:
+def read_job_page_layout(
+    job_id: str,
+    page_num: int,
+    request: Request,
+) -> dict[str, Any]:
     import pymupdf
 
+    owner_id = _resolve_owner_id(request)
+    _require_owned_job(job_id, owner_id)
     pdf_file = PDF_STORE_DIR / f"{Path(job_id).name}.pdf"
     if not pdf_file.exists():
         raise HTTPException(status_code=404, detail="PDF file not stored for this job")
@@ -662,9 +1085,15 @@ def read_job_page_layout(job_id: str, page_num: int) -> dict[str, Any]:
 
 
 @app.get("/api/jobs/{job_id}/page/{page_num}/image")
-def read_job_page_image(job_id: str, page_num: int) -> Response:
+def read_job_page_image(
+    job_id: str,
+    page_num: int,
+    request: Request,
+    token: str | None = Query(default=None),
+) -> Response:
     import pymupdf
 
+    _verify_job_asset_access(job_id, request, token, "pdf")
     pdf_file = PDF_STORE_DIR / f"{Path(job_id).name}.pdf"
     if not pdf_file.exists():
         raise HTTPException(status_code=404, detail="PDF preview not stored for this job")
@@ -679,13 +1108,108 @@ def read_job_page_image(job_id: str, page_num: int) -> Response:
     return Response(
         content=png_bytes,
         media_type="image/png",
-        headers={"Cache-Control": "public, max-age=3600"},
+        headers={"Cache-Control": "private, max-age=1800"},
     )
 
 
+@app.post("/api/jobs/{job_id}/ask")
+def ask_job_paper(
+    job_id: str,
+    req: AskRequest,
+    request: Request,
+) -> dict[str, Any]:
+    """Local-first Exam Tutor RAG Q&A grounded in the uploaded PDF (optional chapter scope)."""
+    _require_readable_job(job_id, request)
+    pages_file = PAGES_CACHE_DIR / f"{Path(job_id).name}.json"
+    if not pages_file.exists():
+        raise HTTPException(status_code=404, detail="Page store not found for this job")
+    all_pages: list[dict[str, Any]] = json.loads(pages_file.read_text(encoding="utf-8"))
+    scoped_pages = all_pages
+    if req.start_page is not None or req.end_page is not None:
+        s_idx = max(1, req.start_page or 1) - 1
+        e_idx = min(len(all_pages), req.end_page or len(all_pages))
+        if s_idx < e_idx:
+            scoped_pages = all_pages[s_idx:e_idx]
+    res = answer_question(req.question, scoped_pages, history=req.history)
+    if req.chapter_title:
+        res["scope"] = req.chapter_title
+    return res
+
+
+@app.get("/api/jobs/{job_id}/study-pack")
+def get_job_study_pack(
+    job_id: str,
+    request: Request,
+    start_page: int = Query(default=1, ge=1),
+    end_page: int | None = Query(default=None, ge=1),
+) -> dict[str, Any]:
+    """Generate summary bullets, formula cheat-sheet, flashcards, and MCQs locally."""
+    job, _ = _require_readable_job(job_id, request)
+    pages_file = PAGES_CACHE_DIR / f"{Path(job_id).name}.json"
+    if not pages_file.exists():
+        raise HTTPException(status_code=404, detail="Page store not found for this job")
+    all_pages: list[dict[str, Any]] = json.loads(pages_file.read_text(encoding="utf-8"))
+    return build_study_pack(
+        str(job.get("title", "Document")),
+        all_pages,
+        start_page=start_page,
+        end_page=end_page,
+    )
+
+
+@app.post("/api/jobs/{job_id}/podcast")
+async def generate_job_podcast(
+    job_id: str,
+    req: PodcastRequest,
+    request: Request,
+) -> dict[str, Any]:
+    """Synthesize a two-voice Host & Expert podcast episode from a chapter locally."""
+    job, _ = _require_readable_job(job_id, request)
+    owner_id = str(job.get("owner_id", ""))
+    pages_file = PAGES_CACHE_DIR / f"{Path(job_id).name}.json"
+    if not pages_file.exists():
+        raise HTTPException(status_code=404, detail="Page store not found for this job")
+    all_pages: list[dict[str, Any]] = json.loads(pages_file.read_text(encoding="utf-8"))
+    script = build_podcast_script(
+        str(job.get("title", "Document")),
+        all_pages,
+        start_page=req.start_page,
+        end_page=req.end_page,
+    )
+    sig = hashlib.sha256(
+        f"POD|{owner_id}|{job_id}|{req.start_page}|{req.end_page}|{req.rate}".encode()
+    ).hexdigest()[:16]
+    pod_filename = f"sigmafm-podcast-{job_id[:8]}-{sig}.mp3"
+    pod_path = AUDIO_CACHE_DIR / pod_filename
+
+    if not pod_path.exists():
+        audio_parts: list[bytes] = []
+        for turn in script:
+            try:
+                mp3_part, _ = await _synthesize_cached_with_timings(
+                    turn["text"], turn["voice"], req.rate
+                )
+                audio_parts.append(mp3_part.read_bytes())
+            except Exception as exc:  # noqa: BLE001
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Podcast voice synthesis failed: {exc}",
+                ) from exc
+        pod_path.write_bytes(b"".join(audio_parts))
+        pod_path.with_suffix(".owner").write_text(owner_id, encoding="utf-8")
+
+    return {
+        "title": f"{job.get('title', 'Document')} — Podcast",
+        "engine": "sigmafm-local-podcast",
+        "audio_url": sign_url(f"/api/audio/{pod_filename}", pod_filename, owner_id),
+        "script": script,
+    }
+
+
 @app.delete("/api/jobs/{job_id}")
-def remove_audiobook_job(job_id: str) -> dict[str, str]:
-    if not delete_job(job_id):
+def remove_audiobook_job(job_id: str, request: Request) -> dict[str, str]:
+    owner_id = _resolve_owner_id(request)
+    if not delete_job(job_id, owner_id=owner_id):
         raise HTTPException(status_code=404, detail="Job not found")
     safe_id = Path(job_id).name
     (PAGES_CACHE_DIR / f"{safe_id}.json").unlink(missing_ok=True)
@@ -697,12 +1221,12 @@ def remove_audiobook_job(job_id: str) -> dict[str, str]:
 async def revoice_audiobook_job(
     job_id: str,
     req: RevoiceRequest,
+    request: Request,
     background_tasks: BackgroundTasks,
 ) -> dict[str, str]:
     """Regenerate an existing book's chapters in a different voice without re-uploading."""
-    orig = get_job(job_id)
-    if orig is None:
-        raise HTTPException(status_code=404, detail="Job not found")
+    owner_id = _resolve_owner_id(request)
+    orig = _require_owned_job(job_id, owner_id)
     pages_file = PAGES_CACHE_DIR / f"{Path(job_id).name}.json"
     if not pages_file.exists():
         raise HTTPException(
@@ -747,6 +1271,7 @@ async def revoice_audiobook_job(
         voice=chosen_voice,
         rate=req.rate,
         title=book_title,
+        owner_id=owner_id,
     )
     background_tasks.add_task(
         _run_audiobook_job,

@@ -105,6 +105,12 @@ export interface LiveAnalytics {
 export interface AudiobookJobStatus {
   job_id: string
   title: string
+  visibility?: 'private' | 'public' | 'unlisted'
+  category?: string
+  is_owner?: boolean
+  creator_id?: string | null
+  creator_name?: string | null
+  creator_username?: string | null
   status: 'queued' | 'running' | 'done' | 'failed'
   progress: number
   done_pages: number
@@ -118,4 +124,102 @@ export interface AudiobookJobStatus {
   live_analytics?: LiveAnalytics | null
   audio_available?: boolean
   pdf_available?: boolean
+  pdf_url?: string | null
+}
+
+export interface RagCitation {
+  page_number: number
+  score: number
+  snippet: string
+}
+
+export interface FormulaItem {
+  latex: string
+  spoken: string
+  page_number: string
+}
+
+export interface RagAnswerSection {
+  title: string
+  items: string[]
+}
+
+export interface RagAnswer {
+  question: string
+  intent?: string
+  scope?: string
+  engine: string
+  answer: string
+  sections?: RagAnswerSection[]
+  citations: RagCitation[]
+  formulas: FormulaItem[]
+  follow_ups?: string[]
+}
+
+export interface QuizQuestion {
+  id: string
+  page_number: number
+  question: string
+  options: string[]
+  answer_index: number
+  explanation: string
+}
+
+export interface FlashcardItem {
+  id: string
+  kind: 'formula' | 'concept'
+  page_number: string
+  front: string
+  back: string
+}
+
+export interface StudyPack {
+  title: string
+  engine: string
+  range: { start_page: number; end_page: number }
+  key_terms: string[]
+  summary: { page_number: number; text: string }[]
+  formulas: FormulaItem[]
+  quiz: QuizQuestion[]
+  flashcards?: FlashcardItem[]
+}
+
+export interface UnderstandResponse {
+  input: string
+  kind: 'math' | 'text'
+  spoken: string
+  explanation: string
+  example: string
+  key_terms: string[]
+  tts_text: string
+}
+
+export interface PodcastTurn {
+  speaker: 'Host' | 'Expert'
+  voice: string
+  text: string
+}
+
+export interface PodcastResponse {
+  title: string
+  engine: string
+  audio_url: string
+  script: PodcastTurn[]
+}
+
+export interface AuthUser {
+  id: string
+  name: string
+  username?: string
+  email: string
+  created_at: string
+}
+
+export interface CreatorProfile {
+  id: string
+  name: string
+  username?: string
+  joined_at: string
+  book_count: number
+  total_pages: number
 }

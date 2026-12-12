@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { apiUrl } from '../lib/api'
+import { apiFetch, apiUrl } from '../lib/api'
 import {
   ChevronLeft,
   ChevronRight,
@@ -130,7 +130,7 @@ export function LiveStudio({
     }
     setLoadingPage(true)
     try {
-      const res = await fetch(apiUrl(`/api/jobs/${activeJobId}/page/${clamped}`))
+      const res = await apiFetch(`/api/jobs/${activeJobId}/page/${clamped}`)
       if (res.ok) {
         const fetched: PageResult = await res.json()
         setExtraPages((prev) => ({ ...prev, [clamped]: fetched }))
@@ -147,13 +147,13 @@ export function LiveStudio({
       setActiveWordIdx(-1)
       return
     }
-    const audioFilename = audioUrl.split('/').pop()
+    const audioFilename = audioUrl.split('?', 1)[0].split('/').pop()
     if (!audioFilename) return
 
     let cancelled = false
     const loadTimings = async () => {
       try {
-        const res = await fetch(apiUrl(`/api/timings/${encodeURIComponent(audioFilename)}`))
+        const res = await apiFetch(`/api/timings/${encodeURIComponent(audioFilename)}`)
         if (!res.ok) {
           if (!cancelled) setTimings([])
           return
@@ -210,7 +210,7 @@ export function LiveStudio({
     setActiveChapterTitle(null)
     setIsSynthesizing(true)
     try {
-      const res = await fetch(apiUrl('/api/tts'), {
+      const res = await apiFetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -287,17 +287,17 @@ export function LiveStudio({
     .slice(0, 30)
 
   return (
-    <div className="bg-[#f7f3ec] border border-[#22261f]/12 rounded-[16px] overflow-hidden">
+    <div className="bg-[#f7f3ec] border border-[#141413]/12 rounded-[16px] overflow-hidden">
       {/* Studio Toolbar */}
-      <div className="px-6 py-4 border-b border-[#22261f]/10 bg-[#e2d9cb]/45 flex flex-wrap items-center justify-between gap-4">
+      <div className="px-6 py-4 border-b border-[#141413]/10 bg-[#eae6dc]/45 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#22261f] text-[#efe9e0] text-[12px] font-mono-num">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#141413] text-[#f5f3ee] text-[12px] font-mono-num">
             PDF
           </span>
-          <span className="text-[15px] font-medium text-[#22261f] truncate max-w-[260px]">
+          <span className="text-[15px] font-medium text-[#141413] truncate max-w-[260px]">
             {filename}
           </span>
-          <span className="text-[13px] text-[#5a5c53] font-mono-num">
+          <span className="text-[13px] text-[#5a5952] font-mono-num">
             {page.word_count} words · {page.math_count} math
           </span>
         </div>
@@ -309,8 +309,8 @@ export function LiveStudio({
               onClick={() => setShowPdfPreview((prev) => !prev)}
               className={`h-8 px-3 rounded-full text-[13px] font-medium inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
                 showPdfPreview
-                  ? 'bg-[#22261f] text-[#efe9e0] border-[#22261f]'
-                  : 'bg-[#efe9e0] text-[#22261f] border-[#22261f]/15 hover:border-[#22261f]/40'
+                  ? 'bg-[#141413] text-[#f5f3ee] border-[#141413]'
+                  : 'bg-[#f5f3ee] text-[#141413] border-[#141413]/15 hover:border-[#141413]/40'
               }`}
             >
               <Eye className="w-3.5 h-3.5" />
@@ -323,8 +323,8 @@ export function LiveStudio({
             onClick={() => setMathOnly((prev) => !prev)}
             className={`h-8 px-3 rounded-full text-[13px] font-medium inline-flex items-center gap-1.5 border transition-colors cursor-pointer ${
               mathOnly
-                ? 'bg-[#2e5b44] text-white border-[#2e5b44]'
-                : 'bg-[#efe9e0] text-[#22261f] border-[#22261f]/15 hover:border-[#22261f]/40'
+                ? 'bg-[#d94826] text-white border-[#d94826]'
+                : 'bg-[#f5f3ee] text-[#141413] border-[#141413]/15 hover:border-[#141413]/40'
             }`}
           >
             <Filter className="w-3.5 h-3.5" />
@@ -338,7 +338,7 @@ export function LiveStudio({
               onClick={() => void selectPageNumber(activePageNum - 1)}
               disabled={activePageNum <= 1 || loadingPage}
               aria-label="Previous page"
-              className="h-8 w-8 rounded-full border border-[#22261f]/15 bg-[#efe9e0] inline-flex items-center justify-center text-[#22261f] disabled:opacity-40 cursor-pointer"
+              className="h-8 w-8 rounded-full border border-[#141413]/15 bg-[#f5f3ee] inline-flex items-center justify-center text-[#141413] disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -347,7 +347,7 @@ export function LiveStudio({
               aria-label="Jump to page"
               value={activePageNum}
               onChange={(e) => void selectPageNumber(Number(e.target.value))}
-              className="h-8 px-2.5 rounded-full border border-[#22261f]/15 bg-[#22261f] text-[#efe9e0] text-[13px] font-mono-num cursor-pointer"
+              className="h-8 px-2.5 rounded-full border border-[#141413]/15 bg-[#141413] text-[#f5f3ee] text-[13px] font-mono-num cursor-pointer"
             >
               {Array.from(
                 { length: activeJobId ? totalPages : pages.length },
@@ -366,7 +366,7 @@ export function LiveStudio({
                 activePageNum >= (activeJobId ? totalPages : pages.length) || loadingPage
               }
               aria-label="Next page"
-              className="h-8 w-8 rounded-full border border-[#22261f]/15 bg-[#efe9e0] inline-flex items-center justify-center text-[#22261f] disabled:opacity-40 cursor-pointer"
+              className="h-8 w-8 rounded-full border border-[#141413]/15 bg-[#f5f3ee] inline-flex items-center justify-center text-[#141413] disabled:opacity-40 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -393,19 +393,19 @@ export function LiveStudio({
       />
 
       {/* Split Reader Frame */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[#22261f]/10">
+      <div className="grid grid-cols-1 lg:grid-cols-2 divide-y lg:divide-y-0 lg:divide-x divide-[#141413]/10">
         {/* Left: Visual PDF Page Preview OR Source Segments */}
         <div className="p-6 max-h-[460px] overflow-y-auto space-y-3">
           {showPdfPreview && activeJobId ? (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h3 className="text-[13px] font-medium text-[#5a5c53]">
+                <h3 className="text-[13px] font-medium text-[#5a5952]">
                   PDF Page {activePageNum} Preview
                 </h3>
                 <button
                   type="button"
                   onClick={() => setShowPdfPreview(false)}
-                  className="text-[13px] font-medium text-[#2e5b44] hover:underline cursor-pointer"
+                  className="text-[13px] font-medium text-[#d94826] hover:underline cursor-pointer"
                 >
                   Back to text blocks
                 </button>
@@ -414,20 +414,20 @@ export function LiveStudio({
                 key={`${activeJobId}-${activePageNum}`}
                 title={`PDF Page ${activePageNum}`}
                 src={apiUrl(`/api/jobs/${activeJobId}/pdf#page=${activePageNum}`)}
-                className="w-full h-[390px] rounded-[8px] border border-[#22261f]/12 bg-white"
+                className="w-full h-[390px] rounded-[8px] border border-[#141413]/12 bg-white"
               />
             </div>
           ) : (
             <>
               <div className="flex items-center justify-between">
-                <h3 className="text-[13px] font-medium text-[#5a5c53]">
+                <h3 className="text-[13px] font-medium text-[#5a5952]">
                   Extracted Document Segments (click any block to hear)
                 </h3>
                 {selectedSegIdx !== null && (
                   <button
                     type="button"
                     onClick={() => setSelectedSegIdx(null)}
-                    className="text-[13px] font-medium text-[#2e5b44] hover:underline cursor-pointer"
+                    className="text-[13px] font-medium text-[#d94826] hover:underline cursor-pointer"
                   >
                     Full page
                   </button>
@@ -435,7 +435,7 @@ export function LiveStudio({
               </div>
 
               {visibleSegments.length === 0 ? (
-                <div className="py-12 text-center text-[14px] text-[#5a5c53]">
+                <div className="py-12 text-center text-[14px] text-[#5a5952]">
                   No math-heavy segments detected on this page. Switch to &ldquo;All Segments&rdquo;.
                 </div>
               ) : (
@@ -454,25 +454,25 @@ export function LiveStudio({
                         }}
                         className={`w-full text-left p-3.5 rounded-[10px] border transition-colors cursor-pointer ${
                           isSelected
-                            ? 'border-[#2e5b44] bg-[#2e5b44]/8'
+                            ? 'border-[#d94826] bg-[#d94826]/8'
                             : isMath
-                              ? 'border-[#2e5b44]/30 bg-[#eef3ef] hover:border-[#2e5b44]/60'
-                              : 'border-[#22261f]/10 bg-[#efe9e0]/55 hover:border-[#22261f]/30'
+                              ? 'border-[#d94826]/30 bg-[#eef3ef] hover:border-[#d94826]/60'
+                              : 'border-[#141413]/10 bg-[#f5f3ee]/55 hover:border-[#141413]/30'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 mb-1.5">
                           <span
                             className={`text-[11px] font-mono-num uppercase tracking-wider px-2 py-0.5 rounded-full ${
                               isMath
-                                ? 'bg-[#2e5b44]/15 text-[#2e5b44] font-medium'
-                                : 'bg-[#22261f]/8 text-[#5a5c53]'
+                                ? 'bg-[#d94826]/15 text-[#d94826] font-medium'
+                                : 'bg-[#141413]/8 text-[#5a5952]'
                             }`}
                           >
                             {isMath ? 'Formula / Math' : 'Prose'}
                           </span>
-                          <Volume2 className="w-3.5 h-3.5 text-[#5a5c53]" />
+                          <Volume2 className="w-3.5 h-3.5 text-[#5a5952]" />
                         </div>
-                        <p className="text-[14px] leading-relaxed text-[#22261f] break-words">
+                        <p className="text-[14px] leading-relaxed text-[#141413] break-words">
                           {seg.original}
                         </p>
                       </button>
@@ -485,22 +485,22 @@ export function LiveStudio({
         </div>
 
         {/* Right: Normalized Spoken English (Word-level sync when timings available) */}
-        <div className="p-6 max-h-[430px] overflow-y-auto bg-[#efe9e0]/40">
+        <div className="p-6 max-h-[430px] overflow-y-auto bg-[#f5f3ee]/40">
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-[13px] font-medium text-[#5a5c53]">
+            <h3 className="text-[13px] font-medium text-[#5a5952]">
               {activeChapterTitle
                 ? `Playing Chapter: ${activeChapterTitle}`
                 : 'Spoken English Output (TTS Input)'}
             </h3>
             {timings.length > 0 && (
-              <span className="text-[12px] font-mono-num text-[#2e5b44]">
+              <span className="text-[12px] font-mono-num text-[#d94826]">
                 Click any word to seek
               </span>
             )}
           </div>
 
           {timings.length > 0 ? (
-            <div className="text-[15px] leading-[1.8] text-[#22261f]/90 flex flex-wrap gap-x-1.5 gap-y-1">
+            <div className="text-[15px] leading-[1.8] text-[#141413]/90 flex flex-wrap gap-x-1.5 gap-y-1">
               {timings.map((t, idx) => {
                 const isActive = idx === activeWordIdx
                 return (
@@ -510,8 +510,8 @@ export function LiveStudio({
                     onClick={() => handleSeekWord(t.start)}
                     className={`cursor-pointer rounded-[4px] px-1 transition-colors ${
                       isActive
-                        ? 'bg-[#2e5b44]/22 text-[#22261f] font-medium'
-                        : 'hover:bg-[#2e5b44]/10'
+                        ? 'bg-[#d94826]/22 text-[#141413] font-medium'
+                        : 'hover:bg-[#d94826]/10'
                     }`}
                   >
                     {t.word}
@@ -528,10 +528,10 @@ export function LiveStudio({
                     key={`spoken-${page.page_number}-${seg.originalIdx}`}
                     className={`text-[15px] leading-[1.65] transition-colors rounded-[8px] px-3 py-1.5 ${
                       isSelected
-                        ? 'bg-[#2e5b44]/15 text-[#22261f] font-medium'
+                        ? 'bg-[#d94826]/15 text-[#141413] font-medium'
                         : seg.kind === 'math'
-                          ? 'text-[#2e5b44] bg-[#2e5b44]/[0.06]'
-                          : 'text-[#22261f]/85'
+                          ? 'text-[#d94826] bg-[#d94826]/[0.06]'
+                          : 'text-[#141413]/85'
                     }`}
                   >
                     {seg.spoken}
@@ -544,7 +544,7 @@ export function LiveStudio({
       </div>
 
       {/* Audio Control Bar + Skip + Clickable Seek Bar + Live Waveform */}
-      <div className="px-6 py-4 border-t border-[#22261f]/10 bg-[#f7f3ec] space-y-3">
+      <div className="px-6 py-4 border-t border-[#141413]/10 bg-[#f7f3ec] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
             <div className="flex items-center justify-center gap-2 w-full sm:w-auto">
@@ -553,7 +553,7 @@ export function LiveStudio({
                 onClick={() => handleSkipSeconds(-15)}
                 disabled={!audioUrl}
                 title="Back 15 seconds"
-                className="h-10 px-3 rounded-full border border-[#22261f]/15 bg-[#efe9e0] text-[#22261f] text-[12px] font-mono-num inline-flex items-center gap-1 hover:border-[#2e5b44] disabled:opacity-45 cursor-pointer shrink-0"
+                className="h-10 px-3 rounded-full border border-[#141413]/15 bg-[#f5f3ee] text-[#141413] text-[12px] font-mono-num inline-flex items-center gap-1 hover:border-[#d94826] disabled:opacity-45 cursor-pointer shrink-0"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>15s</span>
@@ -563,7 +563,7 @@ export function LiveStudio({
                 type="button"
                 onClick={handleTogglePlay}
                 disabled={isSynthesizing}
-                className="h-11 px-5 sm:px-6 rounded-full bg-[#2e5b44] text-white text-[14px] sm:text-[15px] font-medium inline-flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0 transition-transform disabled:opacity-60 cursor-pointer flex-1 sm:flex-none"
+                className="h-11 px-5 sm:px-6 rounded-full bg-[#d94826] text-white text-[14px] sm:text-[15px] font-medium inline-flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0 transition-transform disabled:opacity-60 cursor-pointer flex-1 sm:flex-none"
               >
                 {isSynthesizing ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -590,7 +590,7 @@ export function LiveStudio({
                 onClick={() => handleSkipSeconds(15)}
                 disabled={!audioUrl}
                 title="Forward 15 seconds"
-                className="h-10 px-3 rounded-full border border-[#22261f]/15 bg-[#efe9e0] text-[#22261f] text-[12px] font-mono-num inline-flex items-center gap-1 hover:border-[#2e5b44] disabled:opacity-45 cursor-pointer shrink-0"
+                className="h-10 px-3 rounded-full border border-[#141413]/15 bg-[#f5f3ee] text-[#141413] text-[12px] font-mono-num inline-flex items-center gap-1 hover:border-[#d94826] disabled:opacity-45 cursor-pointer shrink-0"
               >
                 <span>15s</span>
                 <RotateCw className="w-3.5 h-3.5" />
@@ -604,7 +604,7 @@ export function LiveStudio({
                 setVoice(e.target.value)
                 setAudioUrl(null)
               }}
-              className="w-full sm:w-auto h-10 px-4 rounded-full border border-[#22261f]/15 bg-[#efe9e0] text-[14px] text-[#22261f] focus:outline-2 focus:outline-[#2e5b44]"
+              className="w-full sm:w-auto h-10 px-4 rounded-full border border-[#141413]/15 bg-[#f5f3ee] text-[14px] text-[#141413] focus:outline-2 focus:outline-[#d94826]"
             >
               {voices.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -613,7 +613,7 @@ export function LiveStudio({
               ))}
             </select>
 
-            <div className="flex items-center border border-[#22261f]/15 rounded-full overflow-hidden bg-[#efe9e0]">
+            <div className="flex items-center border border-[#141413]/15 rounded-full overflow-hidden bg-[#f5f3ee]">
               {SPEED_OPTIONS.map((opt, idx) => (
                 <button
                   key={opt.label}
@@ -627,8 +627,8 @@ export function LiveStudio({
                   }}
                   className={`h-9 px-3 text-[13px] font-mono-num cursor-pointer ${
                     idx === speedIdx
-                      ? 'bg-[#22261f] text-[#efe9e0]'
-                      : 'bg-transparent text-[#5a5c53] hover:text-[#22261f]'
+                      ? 'bg-[#141413] text-[#f5f3ee]'
+                      : 'bg-transparent text-[#5a5952] hover:text-[#141413]'
                   }`}
                 >
                   {opt.label}
@@ -647,7 +647,7 @@ export function LiveStudio({
               <a
                 href={audioUrl}
                 download
-                className="h-10 px-4 rounded-full border border-[#2e5b44]/35 bg-[#eef3ef] inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#2e5b44] hover:bg-[#2e5b44] hover:text-white transition-colors shrink-0"
+                className="h-10 px-4 rounded-full border border-[#d94826]/35 bg-[#eef3ef] inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#d94826] hover:bg-[#d94826] hover:text-white transition-colors shrink-0"
               >
                 <Download className="w-4 h-4" />
                 <span>Download MP3</span>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BookAudio, Download, Loader2, Play, RotateCcw } from 'lucide-react'
 import type { AudiobookChapter, AudiobookJobStatus } from '../types'
-import { apiUrl, formatNetworkError } from '../lib/api'
+import { apiFetch, apiUrl, formatNetworkError } from '../lib/api'
 
 interface AudiobookJobPanelProps {
   pdfFile: File | null
@@ -52,7 +52,7 @@ export function AudiobookJobPanel({
     }
     const timer = window.setInterval(async () => {
       try {
-        const res = await fetch(apiUrl(`/api/jobs/${job.job_id}`))
+        const res = await apiFetch(`/api/jobs/${job.job_id}`)
         if (!res.ok) {
           throw new Error('Failed to fetch audiobook job status')
         }
@@ -84,7 +84,7 @@ export function AudiobookJobPanel({
       formData.append('file', pdfFile)
       formData.append('voice', voice)
       formData.append('rate', rate)
-      const res = await fetch(apiUrl('/api/jobs/audiobook'), {
+      const res = await apiFetch('/api/jobs/audiobook', {
         method: 'POST',
         body: formData,
       })
@@ -116,13 +116,13 @@ export function AudiobookJobPanel({
   const isRunning = job?.status === 'queued' || job?.status === 'running'
 
   return (
-    <div className="px-6 py-4 border-t border-[#22261f]/10 bg-[#efe9e0]/50 space-y-4">
+    <div className="px-6 py-4 border-t border-[#141413]/10 bg-[#f5f3ee]/50 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-[14px] font-medium text-[#22261f]">
+          <p className="text-[14px] font-medium text-[#141413]">
             Full-Book Chapter Audiobook ({totalPagesHint} pages)
           </p>
-          <p className="text-[13px] text-[#5a5c53]">
+          <p className="text-[13px] text-[#5a5952]">
             Background synthesis with automatic chapter detection &amp; page-level resume cache
           </p>
         </div>
@@ -131,7 +131,7 @@ export function AudiobookJobPanel({
           type="button"
           onClick={() => void startJob()}
           disabled={starting || isRunning || !pdfFile}
-          className="h-10 px-5 rounded-full bg-[#22261f] text-[#efe9e0] text-[14px] font-medium inline-flex items-center gap-2 hover:bg-[#2e5b44] transition-colors disabled:opacity-55 cursor-pointer"
+          className="h-10 px-5 rounded-full bg-[#141413] text-[#f5f3ee] text-[14px] font-medium inline-flex items-center gap-2 hover:bg-[#d94826] transition-colors disabled:opacity-55 cursor-pointer"
         >
           {starting || isRunning ? (
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -153,15 +153,15 @@ export function AudiobookJobPanel({
       {/* Progress Bar */}
       {isRunning && job && (
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between text-[13px] font-mono-num text-[#5a5c53]">
+          <div className="flex items-center justify-between text-[13px] font-mono-num text-[#5a5952]">
             <span>
               Status: {job.status} · {job.done_pages} / {job.total_pages} pages
             </span>
             <span>{job.progress}%</span>
           </div>
-          <div className="w-full h-2 rounded-full bg-[#22261f]/10 overflow-hidden">
+          <div className="w-full h-2 rounded-full bg-[#141413]/10 overflow-hidden">
             <div
-              className="h-full bg-[#2e5b44] transition-all duration-300"
+              className="h-full bg-[#d94826] transition-all duration-300"
               style={{ width: `${job.progress}%` }}
             />
           </div>
@@ -187,7 +187,7 @@ export function AudiobookJobPanel({
       {job?.status === 'done' && job.chapters.length > 0 && (
         <div className="space-y-2">
           {job.skipped_pages.length > 0 && (
-            <p className="text-[12px] text-[#5a5c53]">
+            <p className="text-[12px] text-[#5a5952]">
               Note: skipped {job.skipped_pages.length} unreadable/failed page(s):{' '}
               {job.skipped_pages.join(', ')}
             </p>
@@ -200,15 +200,15 @@ export function AudiobookJobPanel({
                   key={ch.audio_url}
                   className={`p-3 rounded-[10px] border flex items-center justify-between gap-3 ${
                     isActive
-                      ? 'border-[#2e5b44] bg-[#eef3ef]'
-                      : 'border-[#22261f]/10 bg-[#f7f3ec]'
+                      ? 'border-[#d94826] bg-[#eef3ef]'
+                      : 'border-[#141413]/10 bg-[#f7f3ec]'
                   }`}
                 >
                   <div className="min-w-0">
-                    <p className="text-[14px] font-medium text-[#22261f] truncate">
+                    <p className="text-[14px] font-medium text-[#141413] truncate">
                       {ch.title}
                     </p>
-                    <p className="text-[12px] font-mono-num text-[#5a5c53]">
+                    <p className="text-[12px] font-mono-num text-[#5a5952]">
                       Pages {ch.start_page}–{ch.end_page} · {formatDuration(ch.duration_sec)}
                     </p>
                   </div>
@@ -216,7 +216,7 @@ export function AudiobookJobPanel({
                     <button
                       type="button"
                       onClick={() => onPlayChapter(ch)}
-                      className="h-8 px-3 rounded-full bg-[#2e5b44] text-white text-[12px] font-medium inline-flex items-center gap-1 hover:opacity-90 cursor-pointer"
+                      className="h-8 px-3 rounded-full bg-[#d94826] text-white text-[12px] font-medium inline-flex items-center gap-1 hover:opacity-90 cursor-pointer"
                     >
                       <Play className="w-3 h-3" />
                       <span>Play</span>
@@ -224,7 +224,7 @@ export function AudiobookJobPanel({
                     <a
                       href={apiUrl(ch.audio_url)}
                       download
-                      className="h-8 px-3 rounded-full border border-[#22261f]/15 bg-[#efe9e0] text-[#22261f] text-[12px] font-medium inline-flex items-center gap-1 hover:border-[#2e5b44]"
+                      className="h-8 px-3 rounded-full border border-[#141413]/15 bg-[#f5f3ee] text-[#141413] text-[12px] font-medium inline-flex items-center gap-1 hover:border-[#d94826]"
                     >
                       <Download className="w-3 h-3" />
                       <span>MP3</span>

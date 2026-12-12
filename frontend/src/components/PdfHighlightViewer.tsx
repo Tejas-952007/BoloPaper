@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { apiUrl } from '../lib/api'
+import { apiFetch, apiUrl } from '../lib/api'
 import {
   ChevronLeft,
   ChevronRight,
@@ -13,6 +13,7 @@ import type { PdfPageLayout, PdfWordBox } from '../types'
 
 interface PdfHighlightViewerProps {
   jobId: string
+  pdfUrl?: string | null
   title: string
   totalPages: number
   syncedPageNum: number
@@ -91,6 +92,7 @@ function findBestPhraseMatch(
 
 export function PdfHighlightViewer({
   jobId,
+  pdfUrl,
   title,
   totalPages,
   syncedPageNum,
@@ -122,7 +124,7 @@ export function PdfHighlightViewer({
     let cancelled = false
     const fetchLayout = async () => {
       try {
-        const res = await fetch(apiUrl(`/api/jobs/${jobId}/page/${pageNum}/layout`))
+        const res = await apiFetch(`/api/jobs/${jobId}/page/${pageNum}/layout`)
         if (!res.ok) {
           if (!cancelled) setLayout(null)
           return
@@ -177,15 +179,15 @@ export function PdfHighlightViewer({
 
   return (
     <div
-      className={`bg-[#f7f3ec] border border-[#22261f]/12 overflow-hidden flex flex-col ${
+      className={`bg-[#f7f3ec] border border-[#141413]/12 overflow-hidden flex flex-col ${
         fillHeight ? 'h-full rounded-none border-0' : 'rounded-[16px]'
       }`}
     >
       {/* Header Toolbar */}
-      <div className="px-4 py-3 border-b border-[#22261f]/10 bg-[#e2d9cb]/45 flex flex-wrap items-center justify-between gap-2.5">
+      <div className="px-4 py-3 border-b border-[#141413]/10 bg-[#eae6dc]/45 flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
-          <Eye className="w-4 h-4 text-[#2e5b44] shrink-0" />
-          <span className="font-display text-[14.5px] font-medium text-[#22261f] truncate max-w-[160px]">
+          <Eye className="w-4 h-4 text-[#d94826] shrink-0" />
+          <span className="font-display text-[14.5px] font-medium text-[#141413] truncate max-w-[160px]">
             {title}.pdf
           </span>
         </div>
@@ -201,11 +203,11 @@ export function PdfHighlightViewer({
               }}
               disabled={pageNum <= 1}
               aria-label="Previous PDF page"
-              className="h-7 w-7 rounded-full border border-[#22261f]/15 bg-[#efe9e0] inline-flex items-center justify-center disabled:opacity-40 cursor-pointer"
+              className="h-7 w-7 rounded-full border border-[#141413]/15 bg-[#f5f3ee] inline-flex items-center justify-center disabled:opacity-40 cursor-pointer"
             >
               <ChevronLeft className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1.5 text-[12px] font-mono-num text-[#22261f]">
+            <span className="px-1.5 text-[12px] font-mono-num text-[#141413]">
               P{pageNum}/{totalPages}
             </span>
             <button
@@ -216,7 +218,7 @@ export function PdfHighlightViewer({
               }}
               disabled={pageNum >= totalPages}
               aria-label="Next PDF page"
-              className="h-7 w-7 rounded-full border border-[#22261f]/15 bg-[#efe9e0] inline-flex items-center justify-center disabled:opacity-40 cursor-pointer"
+              className="h-7 w-7 rounded-full border border-[#141413]/15 bg-[#f5f3ee] inline-flex items-center justify-center disabled:opacity-40 cursor-pointer"
             >
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -224,14 +226,14 @@ export function PdfHighlightViewer({
 
           {/* Zoom Controls (for Highlighted PDF) */}
           {viewerMode === 'highlight' && (
-            <div className="flex items-center gap-1 border border-[#22261f]/15 rounded-full bg-[#efe9e0] px-1">
+            <div className="flex items-center gap-1 border border-[#141413]/15 rounded-full bg-[#f5f3ee] px-1">
               <button
                 type="button"
                 onClick={() => setZoomPct((z) => Math.max(60, z - 20))}
                 disabled={zoomPct <= 60}
                 title="Zoom out"
                 aria-label="Zoom out"
-                className="h-6 w-6 rounded-full inline-flex items-center justify-center text-[#22261f] disabled:opacity-40 cursor-pointer"
+                className="h-6 w-6 rounded-full inline-flex items-center justify-center text-[#141413] disabled:opacity-40 cursor-pointer"
               >
                 <ZoomOut className="w-3.5 h-3.5" />
               </button>
@@ -239,7 +241,7 @@ export function PdfHighlightViewer({
                 type="button"
                 onClick={() => setZoomPct(100)}
                 title="Reset zoom"
-                className="px-1 text-[11.5px] font-mono-num text-[#22261f] cursor-pointer"
+                className="px-1 text-[11.5px] font-mono-num text-[#141413] cursor-pointer"
               >
                 {zoomPct}%
               </button>
@@ -249,7 +251,7 @@ export function PdfHighlightViewer({
                 disabled={zoomPct >= 220}
                 title="Zoom in"
                 aria-label="Zoom in"
-                className="h-6 w-6 rounded-full inline-flex items-center justify-center text-[#22261f] disabled:opacity-40 cursor-pointer"
+                className="h-6 w-6 rounded-full inline-flex items-center justify-center text-[#141413] disabled:opacity-40 cursor-pointer"
               >
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
@@ -264,7 +266,7 @@ export function PdfHighlightViewer({
               title="Toggle auto-scroll with audio"
               className={`h-7 px-2.5 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1 border cursor-pointer ${
                 autoFollow
-                  ? 'bg-[#22261f] text-[#efe9e0] border-[#22261f]'
+                  ? 'bg-[#141413] text-[#f5f3ee] border-[#141413]'
                   : 'bg-[#fef3c7] text-[#92400e] border-[#d97706]/30'
               }`}
             >
@@ -280,8 +282,8 @@ export function PdfHighlightViewer({
             }
             className={`h-7 px-2.5 rounded-full text-[11.5px] font-medium inline-flex items-center gap-1 border cursor-pointer ${
               viewerMode === 'highlight'
-                ? 'bg-[#2e5b44] text-white border-[#2e5b44]'
-                : 'bg-[#efe9e0] text-[#22261f] border-[#22261f]/15'
+                ? 'bg-[#d94826] text-white border-[#d94826]'
+                : 'bg-[#f5f3ee] text-[#141413] border-[#141413]/15'
             }`}
           >
             <Highlighter className="w-3 h-3" />
@@ -291,7 +293,7 @@ export function PdfHighlightViewer({
           <button
             type="button"
             onClick={onShowHistory}
-            className="text-[12px] font-medium text-[#2e5b44] hover:underline cursor-pointer"
+            className="text-[12px] font-medium text-[#d94826] hover:underline cursor-pointer"
           >
             History
           </button>
@@ -303,7 +305,7 @@ export function PdfHighlightViewer({
         <iframe
           key={`${jobId}-${pageNum}`}
           title={`PDF Preview - ${title}`}
-          src={apiUrl(`/api/jobs/${jobId}/pdf#page=${pageNum}`)}
+          src={`${apiUrl(pdfUrl || `/api/jobs/${jobId}/pdf`)}#page=${pageNum}`}
           className={`w-full bg-white ${
             fillHeight ? 'flex-1 min-h-0' : 'h-[460px] md:h-[640px]'
           }`}
@@ -347,7 +349,11 @@ export function PdfHighlightViewer({
             style={{ width: `${zoomPct}%`, minWidth: zoomPct < 100 ? `${zoomPct}%` : undefined }}
           >
             <img
-              src={apiUrl(`/api/jobs/${jobId}/page/${pageNum}/image`)}
+              src={apiUrl(
+                pdfUrl && pdfUrl.includes('token=')
+                  ? `/api/jobs/${jobId}/page/${pageNum}/image?token=${encodeURIComponent(new URLSearchParams(pdfUrl.split('?', 2)[1]).get('token') || '')}`
+                  : `/api/jobs/${jobId}/page/${pageNum}/image`,
+              )}
               alt={`PDF Page ${pageNum}`}
               className="w-full h-auto block select-none"
             />
@@ -371,7 +377,7 @@ export function PdfHighlightViewer({
                         className={`absolute rounded-[2px] transition-all duration-150 ${
                           isFocus
                             ? 'bg-[#f59e0b]/45 ring-2 ring-[#d97706]'
-                            : 'bg-[#2e5b44]/25 ring-1 ring-[#2e5b44]/40'
+                            : 'bg-[#d94826]/25 ring-1 ring-[#d94826]/40'
                         }`}
                       />
                     )

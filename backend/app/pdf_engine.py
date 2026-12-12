@@ -24,7 +24,7 @@ STOPWORDS = {
 PAPER_WER_BENCHMARK = [
     {"system": "Adobe Acrobat", "wer": 0.617, "note": "Traditional PDF reader"},
     {"system": "Microsoft Edge", "wer": 0.510, "note": "Read Aloud baseline"},
-    {"system": "BoloPaper Engine", "wer": 0.281, "note": "LaTeX normalization + TTS"},
+    {"system": "SigmaFM Engine", "wer": 0.281, "note": "LaTeX normalization + TTS"},
 ]
 
 

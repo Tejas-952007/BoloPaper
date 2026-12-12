@@ -93,7 +93,7 @@ export function SeekBar({
 
   return (
     <div className="flex items-center gap-3 select-none">
-      <span className="text-[12px] font-mono-num text-[#5a5c53] min-w-[44px] shrink-0">
+      <span className="text-[12px] font-mono-num text-[#5a5952] min-w-[44px] shrink-0">
         {formatTime(displayTime)}
       </span>
 
@@ -119,7 +119,7 @@ export function SeekBar({
         {/* Floating Exact Timestamp Pill on Hover / Drag */}
         {tooltipRatio !== null && duration > 0 && (
           <div
-            className="pointer-events-none absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded-[6px] bg-[#22261f] text-[#efe9e0] text-[11px] font-mono-num shadow-sm whitespace-nowrap"
+            className="pointer-events-none absolute -top-7 -translate-x-1/2 px-2 py-0.5 rounded-[6px] bg-[#141413] text-[#f5f3ee] text-[11px] font-mono-num shadow-sm whitespace-nowrap"
             style={{ left: `${tooltipRatio * 100}%` }}
           >
             {formatTime(tooltipRatio * duration)}
@@ -127,15 +127,15 @@ export function SeekBar({
         )}
 
         {/* Track */}
-        <div className="relative h-2 rounded-full bg-[#22261f]/14 group-hover:h-2.5 transition-all">
+        <div className="relative h-2 rounded-full bg-[#141413]/14 group-hover:h-2.5 transition-all">
           <div
-            className="h-full rounded-full bg-[#2e5b44]"
+            className="h-full rounded-full bg-[#d94826]"
             style={{ width: `${activeRatio * 100}%` }}
           />
           {/* Spotify-style Scrubber Thumb */}
           {duration > 0 && (
             <div
-              className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-[#2e5b44] ring-2 ring-white shadow transition-transform ${
+              className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full bg-[#d94826] ring-2 ring-white shadow transition-transform ${
                 isDragging
                   ? 'w-4 h-4 scale-110 opacity-100'
                   : 'w-3.5 h-3.5 opacity-0 group-hover:opacity-100'
@@ -146,7 +146,7 @@ export function SeekBar({
         </div>
       </div>
 
-      <span className="text-[12px] font-mono-num text-[#5a5c53] min-w-[44px] text-right shrink-0">
+      <span className="text-[12px] font-mono-num text-[#5a5952] min-w-[44px] text-right shrink-0">
         {formatTime(duration)}
       </span>
     </div>

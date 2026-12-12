@@ -1,11 +1,16 @@
 import { useState } from 'react'
-import { Menu, Upload, X } from 'lucide-react'
+import { LogOut, Menu, Upload, User, X } from 'lucide-react'
+import type { AuthUser } from '../types'
+import { SigmaLogo } from './SigmaLogo'
 
 interface NavbarProps {
   activeView: 'studio' | 'library'
   onNavigate: (view: 'studio' | 'library', sectionId?: string) => void
   onUploadClick: () => void
   uploading: boolean
+  user: AuthUser | null
+  onOpenAuth: () => void
+  onLogout: () => void
 }
 
 export function Navbar({
@@ -13,6 +18,9 @@ export function Navbar({
   onNavigate,
   onUploadClick,
   uploading,
+  user,
+  onOpenAuth,
+  onLogout,
 }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false)
 
@@ -23,26 +31,16 @@ export function Navbar({
 
   return (
     <header className="fixed inset-x-0 top-4 z-30 px-4 pointer-events-none">
-      <div className="pointer-events-auto max-w-[780px] mx-auto h-14 px-3.5 md:px-4 rounded-full bg-[#191512]/94 backdrop-blur-md border border-white/12 shadow-[0_14px_38px_-12px_rgba(25,21,18,0.45)] flex items-center justify-between gap-2 sm:gap-4">
-        {/* Left: Geometric mark + brand */}
+      <div className="pointer-events-auto max-w-[860px] mx-auto h-14 px-3.5 md:px-4 rounded-full bg-[#191512]/94 backdrop-blur-md border border-white/12 shadow-[0_14px_38px_-12px_rgba(25,21,18,0.45)] flex items-center justify-between gap-2 sm:gap-4">
+        {/* Left: SigmaFM Geometric Mark + Wordmark */}
         <button
           type="button"
           onClick={() => handleLink('studio', 'top')}
-          className="pl-2 flex items-center gap-2.5 text-[#f7f3ec] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+          className="pl-1.5 flex items-center gap-2.5 text-[#f5f3ee] cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 24 24"
-            fill="none"
-            aria-hidden="true"
-            className="shrink-0"
-          >
-            <circle cx="12" cy="12" r="8.5" stroke="#f7f3ec" strokeWidth="2.1" />
-            <circle cx="12" cy="12" r="3.4" fill="#86efac" />
-          </svg>
+          <SigmaLogo size={24} className="shrink-0" />
           <span className="font-display text-[16px] font-semibold tracking-tight whitespace-nowrap">
-            BoloPaper
+            Sigma<span className="text-[#f26b49]">FM</span>
           </span>
         </button>
 
@@ -93,13 +91,34 @@ export function Navbar({
           </button>
         </nav>
 
-        {/* Right: Bright White Pill CTA */}
+        {/* Right: Auth + Upload CTA */}
         <div className="flex items-center gap-2">
+          {user ? (
+            <button
+              type="button"
+              onClick={onLogout}
+              title={`Signed in as ${user.email} — click to sign out`}
+              className="hidden sm:inline-flex h-9 px-3 rounded-full border border-white/15 bg-white/6 text-[#f5f3ee] text-[12.5px] font-medium items-center gap-1.5 hover:bg-white/14 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <span className="max-w-[90px] truncate">{user.name.split(' ')[0]}</span>
+              <LogOut className="w-3.5 h-3.5 text-[#d4d0c8]" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenAuth}
+              className="hidden sm:inline-flex h-9 px-3.5 rounded-full border border-white/18 text-[#f5f3ee] text-[13px] font-medium items-center gap-1.5 hover:bg-white/10 transition-colors cursor-pointer whitespace-nowrap"
+            >
+              <User className="w-3.5 h-3.5" />
+              <span>Sign In</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onUploadClick}
             disabled={uploading}
-            className="h-9 px-4 rounded-full bg-white text-[#191512] text-[13.5px] font-semibold inline-flex items-center gap-1.5 hover:bg-[#efe9e0] active:scale-[0.98] transition-all disabled:opacity-60 cursor-pointer whitespace-nowrap"
+            className="h-9 px-4 rounded-full bg-white text-[#191512] text-[13.5px] font-semibold inline-flex items-center gap-1.5 hover:bg-[#f5f3ee] active:scale-[0.98] transition-all disabled:opacity-60 cursor-pointer whitespace-nowrap"
           >
             <Upload className="w-3.5 h-3.5" />
             <span>{uploading ? 'Reading...' : 'Upload PDF'}</span>
@@ -135,6 +154,31 @@ export function Navbar({
           <button type="button" className="text-left min-h-[44px] flex items-center" onClick={() => handleLink('studio', 'paper')}>
             Paper
           </button>
+          {user ? (
+            <button
+              type="button"
+              className="text-left min-h-[44px] flex items-center justify-between text-[#f26b49]"
+              onClick={() => {
+                setMobileOpen(false)
+                onLogout()
+              }}
+            >
+              <span>Sign out ({user.name})</span>
+              <LogOut className="w-4 h-4" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="text-left min-h-[44px] flex items-center justify-between text-[#f26b49]"
+              onClick={() => {
+                setMobileOpen(false)
+                onOpenAuth()
+              }}
+            >
+              <span>Sign In / Create Account</span>
+              <User className="w-4 h-4" />
+            </button>
+          )}
         </div>
       )}
     </header>
